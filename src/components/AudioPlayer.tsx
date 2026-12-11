@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CrosshairIcon, FastForwardIcon, HeadphonesIcon, PauseIcon, PlayIcon, RewindIcon, RobotIcon, XIcon } from '@phosphor-icons/react';
 import { AudioFragment, LetterAudio, fragmentAt, locateFragments } from '../utils/readAlong';
 
-const SPEEDS = [1, 1.15, 1.3, 0.85];
+const SPEEDS = [1, 1.15, 1.3, 1.5, 0.85];
 /** After the reader scrolls by hand, stop auto-following for this long. */
 const FOLLOW_PAUSE_MS = 6000;
 
@@ -514,7 +514,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
                   <RobotIcon className="w-3.5 h-3.5 shrink-0 text-[#b84e2a] dark:text-[#cf6e4b]" aria-hidden="true" />
                   <span className="truncate">Voz generada con IA</span>
                 </span>
-                <span>−{formatTime(duration - time)}</span>
+                <span>−{formatTime((duration - time) / SPEEDS[speedIndex])}</span>
               </div>
               <input
                 type="range"
