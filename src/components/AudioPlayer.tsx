@@ -467,7 +467,8 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     >
       <audio
         ref={audioRef}
-        src={`${base}.mp3`}
+        // ?v= pairs the mp3 with the timings it was generated with and busts CDN caches when the audio is regenerated.
+        src={`${base}.mp3?v=${data.duration}`}
         preload="none"
         onPlay={() => {
           setPlaying(true);
