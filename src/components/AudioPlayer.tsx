@@ -14,6 +14,44 @@ function formatTime(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+/** Index of the sentence under a click, or -1. A tap in the gap between two
+ *  sentences of the same block counts for the one that follows. */
+function sentenceAtPoint(ranges: (Range | null)[], block: Element, x: number, y: number): number {
+  const doc = document as Document & {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+  };
+  let node: Node | null = null;
+  let offset = 0;
+  const pos = doc.caretPositionFromPoint?.(x, y);
+  if (pos) {
+    node = pos.offsetNode;
+    offset = pos.offset;
+  } else {
+    const r = doc.caretRangeFromPoint?.(x, y);
+    if (r) {
+      node = r.startContainer;
+      offset = r.startOffset;
+    }
+  }
+  if (!node || !block.contains(node)) return -1;
+  let before = -1;
+  for (let i = 0; i < ranges.length; i++) {
+    const range = ranges[i];
+    if (!range) continue;
+    let where: number;
+    try {
+      where = range.comparePoint(node, offset);
+    } catch {
+      continue;
+    }
+    if (where === 0) return i;
+    if (where < 0) return block.contains(range.startContainer) ? i : before;
+    if (block.contains(range.endContainer)) before = i;
+  }
+  return before;
+}
+
 /** Paints the sentence being read as one box per line, stretched to the full
  *  line height so consecutive lines join into a single block (the CSS Custom
  *  Highlight API can't pad or fill the leading). The boxes live in a layer
@@ -361,9 +399,11 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       if (!root || !block || !root.contains(block)) return;
 
       const ranges = rangesFor(data.fragments);
-      // Prefer the first sentence that starts in the paragraph; fall back to
-      // one that runs into it from the previous paragraph.
-      let index = ranges.findIndex((range) => range !== null && block.contains(range.startContainer));
+      // Jump to the sentence that was tapped, not to the start of its paragraph.
+      let index = sentenceAtPoint(ranges, block, e.clientX, e.clientY);
+      // Otherwise the first sentence that starts in the paragraph, or one that
+      // runs into it from the previous paragraph.
+      if (index === -1) index = ranges.findIndex((range) => range !== null && block.contains(range.startContainer));
       if (index === -1) index = ranges.findIndex((range) => range !== null && range.intersectsNode(block));
       const audio = audioRef.current;
       if (index === -1 || !audio) return;
