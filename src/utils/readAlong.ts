@@ -13,6 +13,8 @@ export interface AudioFragment {
 
 export interface LetterAudio {
   duration: number;
+  /** `ai-clone`: cloned from the author's own voice. Anything else: another AI voice. */
+  voice?: string;
   fragments: AudioFragment[];
 }
 

@@ -270,6 +270,21 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     [data, following, rangeFor, scrollToRange, showMark]
   );
 
+  // `timeupdate` only fires every ~250 ms (more media-time at higher speeds), so
+  // the highlight trailed the voice by a few words. While playing, follow the
+  // audio clock every frame instead; syncTo ignores frames where nothing changed.
+  useEffect(() => {
+    if (!playing || !data) return;
+    let frame = 0;
+    const loop = () => {
+      const audio = audioRef.current;
+      if (audio) syncTo(audio.currentTime);
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, data, syncTo]);
+
   // Changing the font size, focus mode or theme re-renders the letter: React
   // may replace its text nodes (leaving the located ranges collapsed) and the
   // text reflows. Re-locate, redraw the mark and keep the sentence in view.
@@ -429,6 +444,25 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     syncTo(audio.currentTime, true);
   };
 
+  /** Skips about `seconds` forward/back but lands on the start of a sentence, so
+   *  the voice begins together with the highlighted sentence (like tapping a
+   *  paragraph) instead of a few words into it. */
+  const skipBy = (seconds: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const now = audio.currentTime;
+    const target = Math.min(Math.max(0, now + seconds), duration);
+    const frags = data.fragments;
+    const at = fragmentAt(frags, target);
+    const near = [frags[at]?.start, frags[at + 1]?.start].filter((v): v is number => v !== undefined);
+    let snapped = near.length ? near.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a)) : target;
+    // Always make progress in the requested direction.
+    const cur = fragmentAt(frags, now);
+    if (seconds > 0 && snapped <= now + 1 && frags[cur + 1]) snapped = frags[cur + 1].start;
+    if (seconds < 0 && snapped >= now - 1 && frags[cur - 1]) snapped = frags[cur - 1].start;
+    seekTo(snapped);
+  };
+
   const close = () => {
     audioRef.current?.pause();
     setActive(false);
@@ -545,17 +579,17 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
               </p>
               <p className="font-serif italic text-sm text-[#6b645c] dark:text-[#9c958c] mt-1 leading-snug">
                 <RobotIcon className="inline w-3.5 h-3.5 -mt-0.5 mr-1 not-italic text-[#b84e2a] dark:text-[#cf6e4b]" aria-hidden="true" />
-                Narración con voz generada por inteligencia artificial a partir de la voz del autor.
+                Narración con voz generada por inteligencia artificial{data.voice === 'ai-clone' ? ' a partir de la voz del autor' : ''}.
               </p>
             </div>
           )}
 
           {active && (
             <div className="flex items-center shrink-0 text-[#6b645c] dark:text-[#9c958c]">
-              <button type="button" onClick={() => seekTo(time - 15)} aria-label="Retroceder 15 segundos" title="Retroceder 15 s" className={`${iconButton} hidden sm:inline-flex`}>
+              <button type="button" onClick={() => skipBy(-15)} aria-label="Retroceder 15 segundos" title="Retroceder 15 s" className={`${iconButton} hidden sm:inline-flex`}>
                 <RewindIcon className="w-4 h-4" />
               </button>
-              <button type="button" onClick={() => seekTo(time + 15)} aria-label="Adelantar 15 segundos" title="Adelantar 15 s" className={`${iconButton} hidden sm:inline-flex`}>
+              <button type="button" onClick={() => skipBy(15)} aria-label="Adelantar 15 segundos" title="Adelantar 15 s" className={`${iconButton} hidden sm:inline-flex`}>
                 <FastForwardIcon className="w-4 h-4" />
               </button>
               <span className={`${divider} hidden sm:block`} aria-hidden="true" />
